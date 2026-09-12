@@ -85,13 +85,15 @@ setInterval(() => {
   if (!lookingAway) {
     awaySince = null;
     triggered = false;
+    broadcast({ type: 'away', seconds: 0 });
     return;
   }
   awaySince ??= Date.now();
+  broadcast({ type: 'away', seconds: Math.round((Date.now() - awaySince) / 1000) });
   if (triggered || Date.now() - awaySince < INACTIVITY_LIMIT_MS) return;
   triggered = true;
 
-  // TODO: user has been looking away for more than INACTIVITY_LIMIT_MS
+  console.log(`[attention] user has been looking away for ${Math.round((Date.now() - awaySince) / 1000)}s`);
 }, ATTENTION_INTERVAL_MS);
 
 session.on('validation', (name) => broadcast({ type: 'validation', name, hint: HINTS[name] ?? '' }));
@@ -101,6 +103,6 @@ session.on('error', (err) => console.error('[sdk] error', err.code, err.message)
 
 session.start();
 console.log(`Server on ws://localhost:${PORT}`);
-sendSms('TEST TEXT: App Started').catch((err) => console.error('[sms] failed:', err.message));
+//sendSms('TEST TEXT: App Started').catch((err) => console.error('[sms] failed:', err.message));
 
 process.on('SIGINT', async () => { await session.stop(); process.exit(0); });
