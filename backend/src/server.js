@@ -76,7 +76,7 @@ head.on('head', (h) => { latestHead = h; broadcast({ type: 'head', ...h }); });
 // looking away continuously for longer than INACTIVITY_LIMIT_MS, then re-arms
 // after they look back.
 const ATTENTION_INTERVAL_MS = 1000;
-const INACTIVITY_LIMIT_MS = 30_000;
+const INACTIVITY_LIMIT_MS = 5_000;
 let awaySince = null;   // when the current look-away started, or null while facing the screen
 let triggered = false;  // whether this look-away has already fired
 setInterval(() => {
@@ -93,7 +93,10 @@ setInterval(() => {
   if (triggered || Date.now() - awaySince < INACTIVITY_LIMIT_MS) return;
   triggered = true;
 
-  console.log(`[attention] user has been looking away for ${Math.round((Date.now() - awaySince) / 1000)}s`);
+  const awaySeconds = Math.round((Date.now() - awaySince) / 1000);
+  console.log(`[attention] user has been looking away for ${awaySeconds}s`);
+  sendSms(`You've been looking away from your screen for ${awaySeconds}s — time to refocus?`)
+    .catch((err) => console.error('[sms] failed:', err.message));
 }, ATTENTION_INTERVAL_MS);
 
 session.on('validation', (name) => broadcast({ type: 'validation', name, hint: HINTS[name] ?? '' }));
