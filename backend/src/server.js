@@ -3,6 +3,10 @@ import { Session } from './session.js';
 import { HeadTracker, HEAD_METRICS } from './head.js';
 import { VitalsTracker, VITALS_METRICS } from './vitals.js';
 
+// Textbelt (https://textbelt.com) needs no account or carrier registration.
+// The public key 'textbelt' allows 1 text/day; a prepaid key lifts that.
+const { TEXTBELT_KEY = 'textbelt', SMS_TO } = process.env;
+
 const PORT = Number(process.env.PORT ?? 8787);
 
 // Short guidance for the SDK's validation codes; vitals are withheld until it reports kOk.
@@ -23,6 +27,28 @@ const session = new Session({
   },
   requestedMetrics: [...HEAD_METRICS, ...VITALS_METRICS],
 });
+
+/**
+ * Send an SMS via Textbelt. `to` defaults to SMS_TO (E.164, e.g. +15551234567).
+ * Resolves to Textbelt's response ({ textId, quotaRemaining }); throws on failure.
+ */
+async function sendSms(text, to = SMS_TO) {
+  if (!to) {
+    console.warn('[sms] not sent — set SMS_TO (or pass `to`)');
+    return null;
+  }
+  const res = await fetch('https://textbelt.com/text', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: to, message: text, key: TEXTBELT_KEY }),
+  });
+  const r = await res.json();
+  if (!r.success) throw new Error(`textbelt: ${r.error}`);
+  console.log(`[sms] sent to ${to}: ${r.textId} (${r.quotaRemaining} left on key)`);
+  return r;
+}
+
+
 const head = new HeadTracker(session);
 const vitals = new VitalsTracker(session);
 
@@ -38,10 +64,36 @@ wss.on('connection', (ws) => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     if (msg.type === 'calibrate:start') head.startCalibration();
     if (msg.type === 'calibrate:end') head.endCalibration();
+    if (msg.type === 'sms') sendSms(msg.text, msg.to).catch((err) => console.error('[sms] failed:', err.message));
   });
 });
 
-head.on('head', (h) => broadcast({ type: 'head', ...h }));
+// Latest head reading, kept current by the tracker so the loop below can poll it.
+let latestHead = { faceDetected: false, facingScreen: false };
+head.on('head', (h) => { latestHead = h; broadcast({ type: 'head', ...h }); });
+
+// Attention loop: checks every second; triggers once when the user has been
+// looking away continuously for longer than INACTIVITY_LIMIT_MS, then re-arms
+// after they look back.
+const ATTENTION_INTERVAL_MS = 1000;
+const INACTIVITY_LIMIT_MS = 30_000;
+let awaySince = null;   // when the current look-away started, or null while facing the screen
+let triggered = false;  // whether this look-away has already fired
+setInterval(() => {
+  const lookingAway = !latestHead.faceDetected || !latestHead.facingScreen;
+
+  if (!lookingAway) {
+    awaySince = null;
+    triggered = false;
+    return;
+  }
+  awaySince ??= Date.now();
+  if (triggered || Date.now() - awaySince < INACTIVITY_LIMIT_MS) return;
+  triggered = true;
+
+  // TODO: user has been looking away for more than INACTIVITY_LIMIT_MS
+}, ATTENTION_INTERVAL_MS);
+
 session.on('validation', (name) => broadcast({ type: 'validation', name, hint: HINTS[name] ?? '' }));
 vitals.on('vitals', (v) => broadcast({ type: 'vitals', ...v }));
 for (const src of [session, head]) src.on('info', (msg) => console.log('[sdk]', msg));
@@ -49,5 +101,6 @@ session.on('error', (err) => console.error('[sdk] error', err.code, err.message)
 
 session.start();
 console.log(`Server on ws://localhost:${PORT}`);
+sendSms('TEST TEXT: App Started').catch((err) => console.error('[sms] failed:', err.message));
 
 process.on('SIGINT', async () => { await session.stop(); process.exit(0); });
