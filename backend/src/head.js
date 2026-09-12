@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events';
-import { SmartSpectraSDK, ValidationCode, decodeMetrics } from '@smartspectra/node-sdk';
 
-const FACE_LANDMARKS = 11; // SmartSpectra metric code; EXPRESSIONS (14) needs a Vulkan GPU, so it's not requested
+export const HEAD_METRICS = [11]; // FACE_LANDMARKS. EXPRESSIONS (14) needs a Vulkan GPU, so it's not requested.
 
 // MediaPipe Face Mesh indices (the SDK returns the 478-point refined mesh).
 const NOSE_TIP = 1, CHIN = 152, LEFT_EYE_OUTER = 33, RIGHT_EYE_OUTER = 263;
@@ -28,40 +27,21 @@ function nosePose(p) {
  * pitch > 0 = tilted down. facingScreen is true when both are within `maxAngle`.
  */
 export class HeadTracker extends EventEmitter {
-  constructor({
-    apiKey = process.env.SMARTSPECTRA_API_KEY,
-    camera = {},
+  constructor(session, {
     maxAngle = 15,     // degrees of yaw or pitch still counted as facing the screen
     smoothing = 0.2,   // EMA alpha; lower = smoother but laggier
   } = {}) {
     super();
-    if (!apiKey) throw new Error('SMARTSPECTRA_API_KEY is not set');
-    Object.assign(this, { camera, maxAngle, smoothing });
+    Object.assign(this, { session, maxAngle, smoothing });
     this.baseline = null;  // raw { yaw, pitch } while facing the screen
     this.smoothed = null;
     this._calib = null;
     this._lastTs = null;
 
-    this.sdk = new SmartSpectraSDK({ apiKey, requestedMetrics: [FACE_LANDMARKS] });
-    this.sdk.on('metrics', (buf) => this._onMetrics(decodeMetrics(buf)));
-    this.sdk.on('error', (code, message) => this.emit('error', Object.assign(new Error(message), { code })));
-    // Surface the SDK's own diagnosis (no face, too dark, ...) so silence is explainable.
-    const codeName = Object.fromEntries(Object.entries(ValidationCode).map(([k, v]) => [v, k]));
-    this.sdk.on('validationStatus', (code, _ts, hint) => {
-      const name = codeName[code] ?? String(code);
-      if (name !== this._validation) { this._validation = name; this.emit('info', `${name}${hint ? ` — ${hint}` : ''}`); }
-      if (code !== ValidationCode.kOk) this.emit('head', { faceDetected: false, facingScreen: false, validation: name });
+    session.on('metrics', (m) => this._onMetrics(m));
+    session.on('validation', (name) => {
+      if (name !== 'kOk') this.emit('head', { faceDetected: false, facingScreen: false, validation: name });
     });
-  }
-
-  start() {
-    this.sdk.useCamera(this.camera).start();
-    return this;
-  }
-
-  async stop() {
-    await this.sdk.stopAsync();
-    await this.sdk.destroy();
   }
 
   /** Begin collecting samples; the user should be facing the screen. */
@@ -75,7 +55,7 @@ export class HeadTracker extends EventEmitter {
     const c = this._calib;
     this._calib = null;
     if (!c || c.yaw.length < 5) {
-      return this.emit('info', `calibration discarded: ${c?.yaw.length ?? 0} samples (face not tracked — last SDK status: ${this._validation ?? 'none'})`);
+      return this.emit('info', `calibration discarded: ${c?.yaw.length ?? 0} samples (face not tracked — last SDK status: ${this.session.validation ?? 'none'})`);
     }
     const med = (v) => v.sort((a, b) => a - b)[v.length >> 1];
     this.baseline = { yaw: med(c.yaw), pitch: med(c.pitch) };
