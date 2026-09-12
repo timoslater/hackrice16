@@ -8,11 +8,13 @@
   // (the whole settings surface) and the background worker always see the
   // same values.
   var DEFAULT_PREFS = {
-    enabled: false,             // on/off toggle, tracking is paused until this is on
-    consentGranted: false,      // webcam / face+eye tracking consent, granted in the popup
-    vitalsConsentGranted: false,// separate consent for heart rate / breathing rate estimation
-    deskModeEnabled: false,     // looking down at a desk still counts as "present"
-    inactivityLimitSec: 60,     // continuous absence before Presence sends a notification
+    enabled: false,               // on/off toggle, tracking is paused until this is on
+    consentGranted: false,        // webcam / face+eye tracking consent, granted in the popup
+    vitalsConsentGranted: false,  // separate consent for heart rate / breathing rate estimation
+    phoneNumber: '',              // for SMS notifications, stored locally only
+    smsConsentGranted: false,     // separate consent for texting the number above
+    deskModeEnabled: false,       // looking down at a desk still counts as "present"
+    inactivityLimitSec: 60,       // continuous absence before Presence sends a notification
   };
 
   var INACTIVITY_PRESETS = [30, 60, 600]; // 30 sec, 1 min, 10 min — anything else is "Custom"
@@ -21,16 +23,16 @@
     PREFS: 'prefs',
   };
 
-  // "Warm dusk" palette — one warm accent on a soft, dark neutral ground.
+  // "Clarity blue" palette — one indigo accent on a cool, light neutral ground.
   var COLORS = {
-    bg: '#18151F',
-    surface: '#211D2C',
-    surface2: '#2A2438',
-    border: 'rgba(255,255,255,0.08)',
-    accent: '#F0A868',
-    accentSoft: 'rgba(240,168,104,0.16)',
-    text: '#F4EFE9',
-    textDim: '#9C93A8',
+    bg: '#F7F9FC',
+    surface: '#FFFFFF',
+    surface2: '#EAF0F8',
+    border: '#DCE5F0',
+    accent: '#3763E0',
+    accentSoft: 'rgba(55,99,224,0.12)',
+    text: '#1C2536',
+    textDim: '#5B6B85',
   };
 
   // chrome.storage.sync only exists inside an actual extension context.

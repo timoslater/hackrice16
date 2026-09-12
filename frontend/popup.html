@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <title>Presence</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="shared.css" />
   <style>
     html, body { max-height: 600px; overflow-y: auto; }
@@ -12,9 +12,15 @@
     .popup { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
 
     .header { display: flex; align-items: center; justify-content: space-between; }
-    .brand { display: flex; align-items: center; gap: 9px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
     .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-    .brand h1 { font-size: 17px; }
+    .brand h1 {
+      font-family: 'Italiana', var(--font-display), serif;
+      font-weight: 400;
+      font-size: 22px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
 
     .status-line { display: flex; align-items: center; gap: 9px; }
     .status-text { font-size: 13px; color: var(--text); }
@@ -97,6 +103,38 @@
       </p>
     </section>
 
+    <section id="smsCard" class="card compact settings-locked stack">
+      <p class="hint" id="smsLockHint" style="margin: 0;">Grant camera consent above to unlock this.</p>
+
+      <div>
+        <div class="field-label">Text me when I'm distracted</div>
+        <p class="hint" style="margin: 2px 0 0;">A separate, optional consent. Off by default.</p>
+      </div>
+
+      <label class="field">
+        <span class="field-label" style="font-size: 12.5px;">Phone number</span>
+        <input type="tel" id="phoneInput" placeholder="+1 555 123 4567" autocomplete="tel" />
+      </label>
+
+      <div class="row">
+        <div>
+          <div class="field-label">SMS notifications</div>
+          <p class="hint" id="smsConsentHint" style="margin: 2px 0 0;">Enter a phone number to turn this on.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="smsToggle" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+      </div>
+
+      <p class="hint" style="margin: 0;">
+        By turning this on, you agree to receive text messages from Presence when it notices you've been
+        away past your inactivity limit. Message and data rates may apply, texts stop as soon as you turn
+        this off, and your number is stored only on this device.
+      </p>
+    </section>
+
     <section id="settingsCard" class="card compact settings-locked stack">
       <p class="hint" id="lockHint" style="margin: 0;">Grant camera consent above to unlock these settings.</p>
 
@@ -137,8 +175,8 @@
           </label>
         </div>
 
-        <div class="custom-limit-row" id="customLimitRow" hidden>
-          <input type="number" id="customLimitInput" min="1" max="180" step="1" />
+        <div class="custom-limit-row" id="customLimitRow">
+          <input type="number" id="customLimitInput" min="1" max="180" step="1" disabled />
           <span class="hint">minutes</span>
         </div>
       </fieldset>

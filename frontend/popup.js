@@ -13,6 +13,11 @@ var els = {
   vitalsCard: document.getElementById('vitalsCard'),
   vitalsLockHint: document.getElementById('vitalsLockHint'),
   vitalsToggle: document.getElementById('vitalsToggle'),
+  smsCard: document.getElementById('smsCard'),
+  smsLockHint: document.getElementById('smsLockHint'),
+  phoneInput: document.getElementById('phoneInput'),
+  smsToggle: document.getElementById('smsToggle'),
+  smsConsentHint: document.getElementById('smsConsentHint'),
   settingsCard: document.getElementById('settingsCard'),
   lockHint: document.getElementById('lockHint'),
   deskModeToggle: document.getElementById('deskModeToggle'),
@@ -24,13 +29,43 @@ var els = {
 
 function isPreset(sec) { return PRESETS.indexOf(sec) !== -1; }
 
+// A phone number is "valid enough" once it has a plausible number of digits.
+// This is a UI gate, not real validation, since nothing here actually sends a text.
+function hasValidPhone(value) {
+  return (value || '').replace(/\D/g, '').length >= 7;
+}
+
 function updateGating() {
   var unlocked = els.consentToggle.checked;
   els.settingsCard.classList.toggle('settings-locked', !unlocked);
   els.lockHint.hidden = unlocked;
   els.vitalsCard.classList.toggle('settings-locked', !unlocked);
   els.vitalsLockHint.hidden = unlocked;
+  els.smsCard.classList.toggle('settings-locked', !unlocked);
+  els.smsLockHint.hidden = unlocked;
   els.enabledToggle.disabled = !unlocked;
+  updateSmsAvailability();
+}
+
+// A second, narrower gate inside the SMS card itself: even once camera
+// consent unlocks the card, the toggle stays off until there's a phone
+// number to actually text.
+function updateSmsAvailability() {
+  var valid = hasValidPhone(els.phoneInput.value);
+  els.smsToggle.disabled = !valid;
+  els.smsConsentHint.textContent = valid
+    ? "Presence will text this number when you've been away past your limit."
+    : 'Enter a phone number to turn this on.';
+}
+
+// The custom-minutes row stays in the layout at all times (enabled/disabled,
+// never hidden) so that picking any preset never changes the popup's
+// content height. Chrome's popup auto-resizes to fit content, and toggling
+// this row's visibility used to trigger that resize mid-click, which is
+// what caused the popup to flash blank or jump/scroll on selection.
+function setCustomLimitActive(isCustom) {
+  els.customLimitInput.disabled = !isCustom;
+  els.customLimitRow.classList.toggle('disabled', !isCustom);
 }
 
 function updateStatus(prefs) {
@@ -47,15 +82,17 @@ function fillForm(prefs) {
   els.enabledToggle.checked = prefs.enabled;
   els.consentToggle.checked = prefs.consentGranted;
   els.vitalsToggle.checked = prefs.vitalsConsentGranted;
+  els.phoneInput.value = prefs.phoneNumber;
+  els.smsToggle.checked = prefs.smsConsentGranted;
   els.deskModeToggle.checked = prefs.deskModeEnabled;
 
   var radios = els.limitSegmented.querySelectorAll('input[name="inactivityPreset"]');
   if (isPreset(prefs.inactivityLimitSec)) {
     radios.forEach(function (r) { r.checked = Number(r.value) === prefs.inactivityLimitSec; });
-    els.customLimitRow.hidden = true;
+    setCustomLimitActive(false);
   } else {
     radios.forEach(function (r) { r.checked = r.value === 'custom'; });
-    els.customLimitRow.hidden = false;
+    setCustomLimitActive(true);
     els.customLimitInput.value = Math.max(1, Math.round(prefs.inactivityLimitSec / 60));
   }
 
@@ -86,12 +123,33 @@ function wireForm() {
       // Revoking camera consent takes away everything that depends on it.
       partial.enabled = false;
       partial.vitalsConsentGranted = false;
+      partial.smsConsentGranted = false;
     }
     persist(partial).then(fillForm);
   });
 
   els.vitalsToggle.addEventListener('change', function () {
     persist({ vitalsConsentGranted: els.vitalsToggle.checked });
+  });
+
+  var phoneTimer = null;
+  els.phoneInput.addEventListener('input', function () {
+    updateSmsAvailability(); // instant feedback on whether the toggle can turn on
+    clearTimeout(phoneTimer);
+    phoneTimer = setTimeout(function () {
+      var value = els.phoneInput.value.trim();
+      var partial = { phoneNumber: value };
+      if (!hasValidPhone(value) && els.smsToggle.checked) {
+        // No number left to text, so the consent can't stand on its own.
+        els.smsToggle.checked = false;
+        partial.smsConsentGranted = false;
+      }
+      persist(partial);
+    }, 300);
+  });
+
+  els.smsToggle.addEventListener('change', function () {
+    persist({ smsConsentGranted: els.smsToggle.checked });
   });
 
   els.deskModeToggle.addEventListener('change', function () {
@@ -101,13 +159,12 @@ function wireForm() {
   els.limitSegmented.querySelectorAll('input[name="inactivityPreset"]').forEach(function (radio) {
     radio.addEventListener('change', function () {
       if (radio.value === 'custom') {
-        els.customLimitRow.hidden = false;
+        setCustomLimitActive(true);
         var minutes = Number(els.customLimitInput.value) || 20;
         els.customLimitInput.value = minutes;
-        els.customLimitInput.focus();
         persist({ inactivityLimitSec: minutes * 60 });
       } else {
-        els.customLimitRow.hidden = true;
+        setCustomLimitActive(false);
         persist({ inactivityLimitSec: Number(radio.value) });
       }
     });
