@@ -1,0 +1,235 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Presence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body { max-height: 600px; overflow-y: auto; }
+    body { width: 360px; }
+    .popup { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+
+    .header { display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+    .brand h1 {
+      font-family: 'Italiana', var(--font-display), serif;
+      font-weight: 400;
+      font-size: 22px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .status-line { display: flex; align-items: center; gap: 9px; }
+    .status-text { font-size: 13px; color: var(--text); }
+
+    .card.compact { padding: 16px; }
+    .settings-locked { opacity: 0.5; pointer-events: none; }
+
+    fieldset { border: none; margin: 0; padding: 0; }
+    legend { padding: 0; margin-bottom: 8px; width: 100%; }
+
+    .shortcut-hint { font-size: 11px; color: var(--text-faint); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="popup">
+    <div class="header">
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>Presence</h1>
+      </div>
+      <span class="saved-flag" id="savedFlag">Saved</span>
+    </div>
+
+    <div class="status-line">
+      <span class="status-dot" id="statusDot"></span>
+      <span class="status-text" id="statusText">Checking status…</span>
+    </div>
+
+    <section class="card compact stack" style="border-color: var(--accent);">
+      <div class="row">
+        <div>
+          <div class="field-label">Camera consent</div>
+          <p class="hint" style="margin: 2px 0 0;">Required before tracking can turn on.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="consentToggle" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+      </div>
+      <p class="hint" style="margin: 0;">
+        Presence reads your webcam locally to estimate head position, eye closure, and whether you're in
+        frame. Nothing is recorded or uploaded. Only small readings are kept, and only on this computer.
+      </p>
+    </section>
+
+    <div class="card compact stack">
+      <div class="row">
+        <div>
+          <div class="field-label">Presence tracking</div>
+          <p class="hint" style="margin: 2px 0 0;">Turns on once you've granted camera consent above.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="enabledToggle" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+      </div>
+    </div>
+
+    <section id="vitalsCard" class="card compact settings-locked stack">
+      <p class="hint" id="vitalsLockHint" style="margin: 0;">Grant camera consent above to unlock this.</p>
+
+      <div class="row">
+        <div>
+          <div class="field-label">Heart rate and breathing</div>
+          <p class="hint" style="margin: 2px 0 0;">A separate, optional consent. Off by default.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="vitalsToggle" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+      </div>
+      <p class="hint" style="margin: 0;">
+        With this on, Presence can also estimate your heart rate and breathing rate from the same webcam
+        feed. The idea is to notice signs of stress or anxiety and suggest a short break when it looks
+        like you could use one. This consent is separate from Presence tracking above, so you can turn it
+        on or off on its own. Nothing is recorded or uploaded.
+      </p>
+
+      <hr class="divider" />
+
+      <label class="field">
+        <span class="field-label" style="font-size: 12.5px;">Resting heart rate (optional)</span>
+        <div class="field-with-unit">
+          <input type="number" id="restingHrInput" min="30" max="200" step="1" placeholder="e.g. 68" />
+          <span class="hint">bpm</span>
+        </div>
+        <span class="hint">
+          A baseline gives Presence something to compare against. You can leave this blank.
+        </span>
+      </label>
+    </section>
+
+    <section id="smsCard" class="card compact settings-locked stack">
+      <p class="hint" id="smsLockHint" style="margin: 0;">Grant camera consent above to unlock this.</p>
+
+      <div>
+        <div class="field-label">Text me when I'm distracted</div>
+        <p class="hint" style="margin: 2px 0 0;">A separate, optional consent. Off by default.</p>
+      </div>
+
+      <label class="field">
+        <span class="field-label" style="font-size: 12.5px;">Phone number</span>
+        <input type="tel" id="phoneInput" placeholder="+1 555 123 4567" autocomplete="tel" />
+      </label>
+
+      <div class="row">
+        <div>
+          <div class="field-label">SMS notifications</div>
+          <p class="hint" id="smsConsentHint" style="margin: 2px 0 0;">Enter a phone number to turn this on.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="smsToggle" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+      </div>
+
+      <p class="hint" style="margin: 0;">
+        By turning this on, you agree to receive text messages from Presence when it notices you've been
+        away past your inactivity limit. Message and data rates may apply, texts stop as soon as you turn
+        this off, and your number is stored only on this device.
+      </p>
+    </section>
+
+    <section id="settingsCard" class="card compact settings-locked stack">
+      <p class="hint" id="lockHint" style="margin: 0;">Grant camera consent above to unlock these settings.</p>
+
+      <div class="row">
+        <div>
+          <div class="field-label">Desk mode</div>
+          <p class="hint" style="margin: 2px 0 0;">Looking down at notes still counts as present.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="deskModeToggle" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+      </div>
+
+      <hr class="divider" />
+
+      <fieldset>
+        <legend class="field-label">Inactivity limit</legend>
+        <p class="hint" style="margin: 0 0 10px;">How long you can be away before Presence notifies you.</p>
+
+        <div class="segmented" id="limitSegmented" role="radiogroup">
+          <label class="segment">
+            <input type="radio" name="inactivityPreset" value="30" />
+            30 sec
+          </label>
+          <label class="segment">
+            <input type="radio" name="inactivityPreset" value="60" />
+            1 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="inactivityPreset" value="600" />
+            10 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="inactivityPreset" value="custom" />
+            Custom
+          </label>
+        </div>
+
+        <div class="custom-limit-row" id="customLimitRow">
+          <input type="number" id="customLimitInput" min="1" max="180" step="1" disabled />
+          <span class="hint">minutes</span>
+        </div>
+      </fieldset>
+
+      <hr class="divider" />
+
+      <fieldset>
+        <legend class="field-label">Break reminder</legend>
+        <p class="hint" style="margin: 0 0 10px;">Remind me to take a break after this much continuous focus.</p>
+
+        <div class="segmented" id="breakSegmented" role="radiogroup">
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="1500" />
+            25 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="2700" />
+            45 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="3600" />
+            60 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="custom" />
+            Custom
+          </label>
+        </div>
+
+        <div class="custom-limit-row" id="breakCustomRow">
+          <input type="number" id="breakCustomInput" min="1" max="180" step="1" disabled />
+          <span class="hint">minutes</span>
+        </div>
+      </fieldset>
+    </section>
+
+    <span class="shortcut-hint" id="shortcutHint"></span>
+  </div>
+
+  <script src="lib/constants.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
