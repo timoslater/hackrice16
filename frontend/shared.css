@@ -250,6 +250,9 @@ input[type="number"]:disabled, input[type="text"]:disabled, input[type="tel"]:di
 .custom-limit-row input[type="number"] { width: 88px; }
 .custom-limit-row.disabled .hint { opacity: 0.5; }
 
+.field-with-unit { display: flex; align-items: center; gap: 10px; }
+.field-with-unit input[type="number"] { width: 88px; }
+
 /* ---------- misc ---------- */
 
 .saved-flag {

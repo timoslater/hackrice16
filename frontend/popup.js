@@ -2,7 +2,6 @@
 // preferences all in one page. It reads/writes chrome.storage.sync directly
 // via Presence.getPrefs/savePrefs; there's no separate page to open and
 // nothing to message, so there's no cross-context handoff left to race or fail.
-var PRESETS = Presence.INACTIVITY_PRESETS; // [30, 60, 600]
 
 var els = {
   savedFlag: document.getElementById('savedFlag'),
@@ -13,6 +12,7 @@ var els = {
   vitalsCard: document.getElementById('vitalsCard'),
   vitalsLockHint: document.getElementById('vitalsLockHint'),
   vitalsToggle: document.getElementById('vitalsToggle'),
+  restingHrInput: document.getElementById('restingHrInput'),
   smsCard: document.getElementById('smsCard'),
   smsLockHint: document.getElementById('smsLockHint'),
   phoneInput: document.getElementById('phoneInput'),
@@ -24,10 +24,11 @@ var els = {
   limitSegmented: document.getElementById('limitSegmented'),
   customLimitRow: document.getElementById('customLimitRow'),
   customLimitInput: document.getElementById('customLimitInput'),
+  breakSegmented: document.getElementById('breakSegmented'),
+  breakCustomRow: document.getElementById('breakCustomRow'),
+  breakCustomInput: document.getElementById('breakCustomInput'),
   shortcutHint: document.getElementById('shortcutHint'),
 };
-
-function isPreset(sec) { return PRESETS.indexOf(sec) !== -1; }
 
 // A phone number is "valid enough" once it has a plausible number of digits.
 // This is a UI gate, not real validation, since nothing here actually sends a text.
@@ -58,16 +59,6 @@ function updateSmsAvailability() {
     : 'Enter a phone number to turn this on.';
 }
 
-// The custom-minutes row stays in the layout at all times (enabled/disabled,
-// never hidden) so that picking any preset never changes the popup's
-// content height. Chrome's popup auto-resizes to fit content, and toggling
-// this row's visibility used to trigger that resize mid-click, which is
-// what caused the popup to flash blank or jump/scroll on selection.
-function setCustomLimitActive(isCustom) {
-  els.customLimitInput.disabled = !isCustom;
-  els.customLimitRow.classList.toggle('disabled', !isCustom);
-}
-
 function updateStatus(prefs) {
   var isOn = prefs.enabled && prefs.consentGranted;
   els.statusDot.classList.toggle('on', isOn);
@@ -76,28 +67,6 @@ function updateStatus(prefs) {
   } else {
     els.statusText.textContent = isOn ? 'Presence is tracking your focus.' : 'Presence is off.';
   }
-}
-
-function fillForm(prefs) {
-  els.enabledToggle.checked = prefs.enabled;
-  els.consentToggle.checked = prefs.consentGranted;
-  els.vitalsToggle.checked = prefs.vitalsConsentGranted;
-  els.phoneInput.value = prefs.phoneNumber;
-  els.smsToggle.checked = prefs.smsConsentGranted;
-  els.deskModeToggle.checked = prefs.deskModeEnabled;
-
-  var radios = els.limitSegmented.querySelectorAll('input[name="inactivityPreset"]');
-  if (isPreset(prefs.inactivityLimitSec)) {
-    radios.forEach(function (r) { r.checked = Number(r.value) === prefs.inactivityLimitSec; });
-    setCustomLimitActive(false);
-  } else {
-    radios.forEach(function (r) { r.checked = r.value === 'custom'; });
-    setCustomLimitActive(true);
-    els.customLimitInput.value = Math.max(1, Math.round(prefs.inactivityLimitSec / 60));
-  }
-
-  updateGating();
-  updateStatus(prefs);
 }
 
 var savedTimer = null;
@@ -109,6 +78,99 @@ function persist(partial) {
     updateStatus(prefs);
     return prefs;
   });
+}
+
+// A segmented-presets-plus-custom-minutes control, shared between the
+// inactivity limit and the break reminder. The custom row stays in the
+// layout at all times (enabled/disabled, never hidden) so that picking any
+// preset never changes the popup's content height — Chrome's popup
+// auto-resizes to fit content, and toggling a row's visibility used to
+// trigger that resize mid-click, which is what caused the popup to flash
+// blank or jump/scroll on selection.
+function createLimitControl(opts) {
+  function isPreset(sec) { return opts.presets.indexOf(sec) !== -1; }
+  function radios() { return opts.segmentedEl.querySelectorAll('input[type="radio"]'); }
+
+  function setCustomActive(isCustom) {
+    opts.customInputEl.disabled = !isCustom;
+    opts.customRowEl.classList.toggle('disabled', !isCustom);
+  }
+
+  function fill(sec) {
+    if (isPreset(sec)) {
+      radios().forEach(function (r) { r.checked = Number(r.value) === sec; });
+      setCustomActive(false);
+    } else {
+      radios().forEach(function (r) { r.checked = r.value === 'custom'; });
+      setCustomActive(true);
+      opts.customInputEl.value = Math.max(1, Math.round(sec / 60));
+    }
+  }
+
+  function wire() {
+    radios().forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        var partial = {};
+        if (radio.value === 'custom') {
+          setCustomActive(true);
+          var minutes = Number(opts.customInputEl.value) || opts.defaultCustomMinutes;
+          opts.customInputEl.value = minutes;
+          partial[opts.prefKey] = minutes * 60;
+        } else {
+          setCustomActive(false);
+          partial[opts.prefKey] = Number(radio.value);
+        }
+        persist(partial);
+      });
+    });
+
+    var timer = null;
+    opts.customInputEl.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var minutes = Math.max(1, Math.min(180, Number(opts.customInputEl.value) || 1));
+        var partial = {};
+        partial[opts.prefKey] = minutes * 60;
+        persist(partial);
+      }, 300);
+    });
+  }
+
+  return { fill: fill, wire: wire };
+}
+
+var limitControl = createLimitControl({
+  presets: Presence.INACTIVITY_PRESETS,
+  segmentedEl: els.limitSegmented,
+  customRowEl: els.customLimitRow,
+  customInputEl: els.customLimitInput,
+  prefKey: 'inactivityLimitSec',
+  defaultCustomMinutes: 20,
+});
+
+var breakControl = createLimitControl({
+  presets: Presence.BREAK_PRESETS,
+  segmentedEl: els.breakSegmented,
+  customRowEl: els.breakCustomRow,
+  customInputEl: els.breakCustomInput,
+  prefKey: 'activeLimitSec',
+  defaultCustomMinutes: 90,
+});
+
+function fillForm(prefs) {
+  els.enabledToggle.checked = prefs.enabled;
+  els.consentToggle.checked = prefs.consentGranted;
+  els.vitalsToggle.checked = prefs.vitalsConsentGranted;
+  els.restingHrInput.value = prefs.restingHeartRate == null ? '' : prefs.restingHeartRate;
+  els.phoneInput.value = prefs.phoneNumber;
+  els.smsToggle.checked = prefs.smsConsentGranted;
+  els.deskModeToggle.checked = prefs.deskModeEnabled;
+
+  limitControl.fill(prefs.inactivityLimitSec);
+  breakControl.fill(prefs.activeLimitSec);
+
+  updateGating();
+  updateStatus(prefs);
 }
 
 function wireForm() {
@@ -125,11 +187,28 @@ function wireForm() {
       partial.vitalsConsentGranted = false;
       partial.smsConsentGranted = false;
     }
-    persist(partial).then(fillForm);
+    // Only refresh the toggles this cascade can actually change — never the
+    // full form. fillForm() would also stomp on anything else the user is
+    // mid-typing (e.g. the heart rate field) whose own debounced save
+    // hasn't landed yet, overwriting it with a stale read.
+    persist(partial).then(function (prefs) {
+      els.enabledToggle.checked = prefs.enabled;
+      els.vitalsToggle.checked = prefs.vitalsConsentGranted;
+      els.smsToggle.checked = prefs.smsConsentGranted;
+    });
   });
 
   els.vitalsToggle.addEventListener('change', function () {
     persist({ vitalsConsentGranted: els.vitalsToggle.checked });
+  });
+
+  var hrTimer = null;
+  els.restingHrInput.addEventListener('input', function () {
+    clearTimeout(hrTimer);
+    hrTimer = setTimeout(function () {
+      var raw = els.restingHrInput.value.trim();
+      persist({ restingHeartRate: raw === '' ? null : Number(raw) });
+    }, 300);
   });
 
   var phoneTimer = null;
@@ -156,28 +235,8 @@ function wireForm() {
     persist({ deskModeEnabled: els.deskModeToggle.checked });
   });
 
-  els.limitSegmented.querySelectorAll('input[name="inactivityPreset"]').forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      if (radio.value === 'custom') {
-        setCustomLimitActive(true);
-        var minutes = Number(els.customLimitInput.value) || 20;
-        els.customLimitInput.value = minutes;
-        persist({ inactivityLimitSec: minutes * 60 });
-      } else {
-        setCustomLimitActive(false);
-        persist({ inactivityLimitSec: Number(radio.value) });
-      }
-    });
-  });
-
-  var customTimer = null;
-  els.customLimitInput.addEventListener('input', function () {
-    clearTimeout(customTimer);
-    customTimer = setTimeout(function () {
-      var minutes = Math.max(1, Math.min(180, Number(els.customLimitInput.value) || 1));
-      persist({ inactivityLimitSec: minutes * 60 });
-    }, 300);
-  });
+  limitControl.wire();
+  breakControl.wire();
 }
 
 wireForm();

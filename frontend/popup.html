@@ -101,6 +101,19 @@
         like you could use one. This consent is separate from Presence tracking above, so you can turn it
         on or off on its own. Nothing is recorded or uploaded.
       </p>
+
+      <hr class="divider" />
+
+      <label class="field">
+        <span class="field-label" style="font-size: 12.5px;">Resting heart rate (optional)</span>
+        <div class="field-with-unit">
+          <input type="number" id="restingHrInput" min="30" max="200" step="1" placeholder="e.g. 68" />
+          <span class="hint">bpm</span>
+        </div>
+        <span class="hint">
+          A baseline gives Presence something to compare against. You can leave this blank.
+        </span>
+      </label>
     </section>
 
     <section id="smsCard" class="card compact settings-locked stack">
@@ -177,6 +190,37 @@
 
         <div class="custom-limit-row" id="customLimitRow">
           <input type="number" id="customLimitInput" min="1" max="180" step="1" disabled />
+          <span class="hint">minutes</span>
+        </div>
+      </fieldset>
+
+      <hr class="divider" />
+
+      <fieldset>
+        <legend class="field-label">Break reminder</legend>
+        <p class="hint" style="margin: 0 0 10px;">Remind me to take a break after this much continuous focus.</p>
+
+        <div class="segmented" id="breakSegmented" role="radiogroup">
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="1500" />
+            25 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="2700" />
+            45 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="3600" />
+            60 min
+          </label>
+          <label class="segment">
+            <input type="radio" name="breakPreset" value="custom" />
+            Custom
+          </label>
+        </div>
+
+        <div class="custom-limit-row" id="breakCustomRow">
+          <input type="number" id="breakCustomInput" min="1" max="180" step="1" disabled />
           <span class="hint">minutes</span>
         </div>
       </fieldset>
