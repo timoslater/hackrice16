@@ -14,7 +14,7 @@ const HINTS = {
   kNoFaceFound: 'No face found', kMultipleFacesFound: 'More than one face in view',
   kFaceNotCentered: 'Center your face', kFaceTooClose: 'Move back', kFaceTooFar: 'Move closer',
   kFaceTooHigh: 'Move down', kFaceTooLow: 'Move up or tilt the camera down',
-  kChestNotVisible: 'Show more of your chest for breathing', kTooDark: 'Too dark', kTooBright: 'Too bright',
+  kChestNotVisible: 'Show more of your chest', kTooDark: 'Too dark', kTooBright: 'Too bright',
   kExcessiveMotion: 'Hold still', kFrameRateTooLow: 'Camera frame rate too low', kFaceNotForward: 'Face the camera',
 };
 
@@ -59,7 +59,7 @@ const broadcast = (msg) => {
 };
 
 wss.on('connection', (ws) => {
-  if (vitals.pulse || vitals.breathing) ws.send(JSON.stringify({ type: 'vitals', pulse: vitals.pulse, breathing: vitals.breathing }));
+  if (vitals.pulse) ws.send(JSON.stringify({ type: 'vitals', pulse: vitals.pulse }));
   ws.on('message', (raw) => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     if (msg.type === 'calibrate:start') head.startCalibration();
@@ -76,18 +76,22 @@ head.on('head', (h) => { latestHead = h; broadcast({ type: 'head', ...h }); });
 // looking away continuously for longer than INACTIVITY_LIMIT_MS, then re-arms
 // after they look back.
 const ATTENTION_INTERVAL_MS = 1000;
-const INACTIVITY_LIMIT_MS = 5_000;
+const INACTIVITY_LIMIT_MS = 10_000;
 let awaySince = null;   // when the current look-away started, or null while facing the screen
 let triggered = false;  // whether this look-away has already fired
+let armed = false;      // set once the user has been seen facing the screen; until then
+                        // "no face" just means the camera/SDK is still starting up
 setInterval(() => {
   const lookingAway = !latestHead.faceDetected || !latestHead.facingScreen;
 
   if (!lookingAway) {
+    armed = true;
     awaySince = null;
     triggered = false;
     broadcast({ type: 'away', seconds: 0 });
     return;
   }
+  if (!armed) return;
   awaySince ??= Date.now();
   broadcast({ type: 'away', seconds: Math.round((Date.now() - awaySince) / 1000) });
   if (triggered || Date.now() - awaySince < INACTIVITY_LIMIT_MS) return;
@@ -99,8 +103,26 @@ setInterval(() => {
     .catch((err) => console.error('[sms] failed:', err.message));
 }, ATTENTION_INTERVAL_MS);
 
+// Break reminder: texts when a stable pulse reading exceeds PEAK_HEART_RATE,
+// then not again until BREAK_COOLDOWN_MS has passed.
+const PEAK_HEART_RATE = 30;  // bpm — placeholder, to be mapped per user
+const BREAK_DURATION = 5;    // minutes
+const BREAK_COOLDOWN_MS = 30 * 60_000;
+let lastBreakAt = 0;
+vitals.on('vitals', (v) => {
+  broadcast({ type: 'vitals', ...v });
+
+  const pulse = v.pulse;
+  if (!pulse?.stable || pulse.value <= PEAK_HEART_RATE) return;
+  if (Date.now() - lastBreakAt < BREAK_COOLDOWN_MS) return;
+  lastBreakAt = Date.now();
+
+  console.log(`[break] pulse ${Math.round(pulse.value)} bpm is above peak ${PEAK_HEART_RATE} bpm`);
+  sendSms(`Your heart rate is ${Math.round(pulse.value)} bpm — take a ${BREAK_DURATION}-minute break.`)
+    .catch((err) => console.error('[sms] failed:', err.message));
+});
+
 session.on('validation', (name) => broadcast({ type: 'validation', name, hint: HINTS[name] ?? '' }));
-vitals.on('vitals', (v) => broadcast({ type: 'vitals', ...v }));
 for (const src of [session, head]) src.on('info', (msg) => console.log('[sdk]', msg));
 session.on('error', (err) => console.error('[sdk] error', err.code, err.message));
 
