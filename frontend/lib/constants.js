@@ -10,8 +10,8 @@
   var DEFAULT_PREFS = {
     enabled: false,               // on/off toggle, tracking is paused until this is on
     consentGranted: false,        // webcam / face+eye tracking consent, granted in the popup
-    vitalsConsentGranted: false,  // separate consent for heart rate / breathing rate estimation
-    restingHeartRate: null,       // optional, bpm — a user-entered baseline, never required
+    vitalsConsentGranted: false,  // separate consent for heart rate estimation
+    peakHeartRate: null,          // optional, bpm — highest "normal" rate; above it, suggest a break
     phoneNumber: '',              // for SMS notifications, stored locally only
     smsConsentGranted: false,     // separate consent for texting the number above
     deskModeEnabled: false,       // looking down at a desk still counts as "present"
@@ -25,6 +25,51 @@
   var STORAGE_KEYS = {
     PREFS: 'prefs',
   };
+
+  // The local tracking backend (backend/src/server.js) listens on this socket.
+  var BACKEND_WS_URL = 'ws://localhost:8787';
+
+  // Normalize a user-typed phone number to E.164 for the backend's SMS_TO.
+  // Bare 10-digit numbers are assumed to be US.
+  function toE164(value) {
+    var digits = (value || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 10) digits = '1' + digits;
+    return '+' + digits;
+  }
+
+  // Map stored prefs onto the backend's variables (its names and units).
+  //   consentGranted      -> CAMERA_ENABLED       (the backend opens/releases the webcam)
+  //   vitalsConsentGranted-> VITALS_ENABLED       (the backend reports pulse and sends break texts)
+  //   inactivityLimitSec  -> INACTIVITY_LIMIT_MS  (seconds -> ms)
+  //   peakHeartRate       -> PEAK_HEART_RATE      (bpm; the threshold a stable pulse must exceed)
+  //   smsConsentGranted   -> SMS_ENABLED          (the backend sends no texts while off)
+  //   phoneNumber         -> SMS_TO               (E.164)
+  // Anything null/undefined is left out so the backend keeps its own default.
+  function toBackendSettings(prefs) {
+    var out = {
+      CAMERA_ENABLED: !!prefs.consentGranted,
+      VITALS_ENABLED: !!prefs.vitalsConsentGranted,
+      INACTIVITY_LIMIT_MS: prefs.inactivityLimitSec * 1000,
+      SMS_ENABLED: !!prefs.smsConsentGranted,
+      SMS_TO: toE164(prefs.phoneNumber),
+    };
+    if (prefs.peakHeartRate != null) out.PEAK_HEART_RATE = prefs.peakHeartRate;
+    return out;
+  }
+
+  // Push prefs to the local tracking backend as a one-shot `settings` message.
+  // Fire-and-forget: if the backend isn't running the socket just errors, and
+  // the next prefs change, popup open, or browser startup tries again.
+  function pushSettings(prefs) {
+    var ws;
+    try { ws = new WebSocket(BACKEND_WS_URL); } catch (e) { return; }
+    ws.onopen = function () {
+      ws.send(JSON.stringify(Object.assign({ type: 'settings' }, toBackendSettings(prefs))));
+      ws.close();
+    };
+    ws.onerror = function () { /* backend not running — nothing to do */ };
+  }
 
   // "Clarity blue" palette — one indigo accent on a cool, light neutral ground.
   var COLORS = {
@@ -97,7 +142,11 @@
   root.Presence.INACTIVITY_PRESETS = INACTIVITY_PRESETS;
   root.Presence.BREAK_PRESETS = BREAK_PRESETS;
   root.Presence.STORAGE_KEYS = STORAGE_KEYS;
+  root.Presence.BACKEND_WS_URL = BACKEND_WS_URL;
   root.Presence.COLORS = COLORS;
   root.Presence.getPrefs = getPrefs;
   root.Presence.savePrefs = savePrefs;
+  root.Presence.toE164 = toE164;
+  root.Presence.toBackendSettings = toBackendSettings;
+  root.Presence.pushSettings = pushSettings;
 })(typeof self !== 'undefined' ? self : this);

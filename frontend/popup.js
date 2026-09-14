@@ -12,7 +12,7 @@ var els = {
   vitalsCard: document.getElementById('vitalsCard'),
   vitalsLockHint: document.getElementById('vitalsLockHint'),
   vitalsToggle: document.getElementById('vitalsToggle'),
-  restingHrInput: document.getElementById('restingHrInput'),
+  peakHrInput: document.getElementById('peakHrInput'),
   smsCard: document.getElementById('smsCard'),
   smsLockHint: document.getElementById('smsLockHint'),
   phoneInput: document.getElementById('phoneInput'),
@@ -28,6 +28,7 @@ var els = {
   breakCustomRow: document.getElementById('breakCustomRow'),
   breakCustomInput: document.getElementById('breakCustomInput'),
   shortcutHint: document.getElementById('shortcutHint'),
+  calibrateBtn: document.getElementById('calibrateBtn'),
 };
 
 // A phone number is "valid enough" once it has a plausible number of digits.
@@ -45,7 +46,38 @@ function updateGating() {
   els.smsCard.classList.toggle('settings-locked', !unlocked);
   els.smsLockHint.hidden = unlocked;
   els.enabledToggle.disabled = !unlocked;
+  els.calibrateBtn.disabled = !unlocked; // needs the camera, which consent turns on
   updateSmsAvailability();
+}
+
+// Hold-to-calibrate: the backend samples head pose for as long as the button
+// is held, then takes the median as "facing the screen". One socket is kept
+// open for the duration of the press and closed on release.
+function wireCalibrate() {
+  var btn = els.calibrateBtn;
+  var ws = null;
+
+  btn.addEventListener('pointerdown', function (e) {
+    if (btn.disabled || ws) return;
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add('primary');
+    btn.textContent = 'Calibrating…';
+    try { ws = new WebSocket(Presence.BACKEND_WS_URL); } catch (err) { release(); return; }
+    ws.onopen = function () { ws.send(JSON.stringify({ type: 'calibrate:start' })); };
+    ws.onerror = release; // backend not running — drop back to idle
+  });
+
+  function release() {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'calibrate:end' }));
+    if (ws) ws.close();
+    ws = null;
+    btn.classList.remove('primary');
+    btn.textContent = 'Calibrate';
+  }
+
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  window.addEventListener('blur', release);
 }
 
 // A second, narrower gate inside the SMS card itself: even once camera
@@ -161,7 +193,7 @@ function fillForm(prefs) {
   els.enabledToggle.checked = prefs.enabled;
   els.consentToggle.checked = prefs.consentGranted;
   els.vitalsToggle.checked = prefs.vitalsConsentGranted;
-  els.restingHrInput.value = prefs.restingHeartRate == null ? '' : prefs.restingHeartRate;
+  els.peakHrInput.value = prefs.peakHeartRate == null ? '' : prefs.peakHeartRate;
   els.phoneInput.value = prefs.phoneNumber;
   els.smsToggle.checked = prefs.smsConsentGranted;
   els.deskModeToggle.checked = prefs.deskModeEnabled;
@@ -203,11 +235,11 @@ function wireForm() {
   });
 
   var hrTimer = null;
-  els.restingHrInput.addEventListener('input', function () {
+  els.peakHrInput.addEventListener('input', function () {
     clearTimeout(hrTimer);
     hrTimer = setTimeout(function () {
-      var raw = els.restingHrInput.value.trim();
-      persist({ restingHeartRate: raw === '' ? null : Number(raw) });
+      var raw = els.peakHrInput.value.trim();
+      persist({ peakHeartRate: raw === '' ? null : Number(raw) });
     }, 300);
   });
 
@@ -240,7 +272,13 @@ function wireForm() {
 }
 
 wireForm();
-Presence.getPrefs().then(fillForm);
+wireCalibrate();
+Presence.getPrefs().then(function (prefs) {
+  fillForm(prefs);
+  // Re-sync the backend on every open, so one started after the browser
+  // (which missed the onStartup push) still learns the current consent.
+  Presence.pushSettings(prefs);
+});
 
 // These two are chrome-extension-only APIs (absent in the dev-preview
 // fallback used for design QA outside the extension); guard them so that

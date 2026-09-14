@@ -22,6 +22,10 @@
       text-transform: uppercase;
     }
 
+    /* Hold-to-calibrate lives beside the wordmark; it's the shared .btn pill,
+       sized down to sit on the header line, and goes primary while held. */
+    .brand .btn { padding: 6px 14px; font-size: 12.5px; user-select: none; touch-action: none; }
+
     .status-line { display: flex; align-items: center; gap: 9px; }
     .status-text { font-size: 13px; color: var(--text); }
 
@@ -40,6 +44,7 @@
       <div class="brand">
         <span class="dot"></span>
         <h1>Presence</h1>
+        <button class="btn" id="calibrateBtn" title="Hold while facing the screen" disabled>Calibrate</button>
       </div>
       <span class="saved-flag" id="savedFlag">Saved</span>
     </div>
@@ -86,7 +91,7 @@
 
       <div class="row">
         <div>
-          <div class="field-label">Heart rate and breathing</div>
+          <div class="field-label">Heart rate</div>
           <p class="hint" style="margin: 2px 0 0;">A separate, optional consent. Off by default.</p>
         </div>
         <label class="switch">
@@ -96,22 +101,22 @@
         </label>
       </div>
       <p class="hint" style="margin: 0;">
-        With this on, Presence can also estimate your heart rate and breathing rate from the same webcam
-        feed. The idea is to notice signs of stress or anxiety and suggest a short break when it looks
-        like you could use one. This consent is separate from Presence tracking above, so you can turn it
-        on or off on its own. Nothing is recorded or uploaded.
+        With this on, Presence also estimates your heart rate from the same webcam feed and suggests a
+        short break when it climbs above your peak normal rate below. This consent is separate from
+        Presence tracking above, so you can turn it on or off on its own. Nothing is recorded or uploaded.
       </p>
 
       <hr class="divider" />
 
       <label class="field">
-        <span class="field-label" style="font-size: 12.5px;">Resting heart rate (optional)</span>
+        <span class="field-label" style="font-size: 12.5px;">Peak normal heart rate (optional)</span>
         <div class="field-with-unit">
-          <input type="number" id="restingHrInput" min="30" max="200" step="1" placeholder="e.g. 68" />
+          <input type="number" id="peakHrInput" min="30" max="200" step="1" placeholder="e.g. 100" />
           <span class="hint">bpm</span>
         </div>
         <span class="hint">
-          A baseline gives Presence something to compare against. You can leave this blank.
+          The highest heart rate you'd consider normal while studying. Above this, Presence suggests a break.
+          You can leave this blank.
         </span>
       </label>
     </section>

@@ -29,9 +29,13 @@ chrome.runtime.onInstalled.addListener(function () {
 });
 
 chrome.runtime.onStartup.addListener(function () {
-  Presence.getPrefs().then(setBadge).catch(function (e) { console.error('Presence onStartup failed', e); });
+  Presence.getPrefs()
+    .then(function (prefs) { setBadge(prefs); Presence.pushSettings(prefs); })
+    .catch(function (e) { console.error('Presence onStartup failed', e); });
 });
 
 chrome.storage.onChanged.addListener(function (changes, area) {
-  if (area === 'sync' && changes.prefs) setBadge(changes.prefs.newValue);
+  if (area !== 'sync' || !changes.prefs) return;
+  setBadge(changes.prefs.newValue);
+  Presence.pushSettings(changes.prefs.newValue);
 });

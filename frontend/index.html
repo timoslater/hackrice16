@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Head Pose</title>
+  <style>
+    body { margin: 0; height: 100vh; display: grid; place-items: center; font-family: system-ui, sans-serif; transition: background .3s; background: #333; color: #eee; }
+    body.facing { background: #14532d; }
+    body.away { background: #7f1d1d; }
+    #status { font-size: 3rem; font-weight: 700; }
+    #hud { font-family: monospace; white-space: pre; opacity: .8; }
+    button { margin-top: 1rem; font-size: 1rem; padding: .5rem 1rem; user-select: none; touch-action: none; }
+    button.active { background: #4ade80; }
+    #vitals { position: absolute; top: 16px; right: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+    #vitals .v { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+    #vitals .v.unstable { opacity: .45; }
+    #vitals .l { font-size: .8rem; opacity: .7; }
+    #vitals .hint { margin-top: .6rem; font-size: .8rem; color: #fbbf24; max-width: 14rem; }
+    #away { position: absolute; bottom: 16px; right: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+    #away .v { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+    #away .l { font-size: .8rem; opacity: .7; }
+  </style>
+</head>
+<body>
+  <div id="vitals">
+    <div class="v" id="pulse">–</div><div class="l">bpm</div>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div id="away">
+    <div class="v" id="awaySeconds">0</div><div class="l">s looking away</div>
+  </div>
+  <div style="text-align:center">
+    <div id="status">connecting…</div>
+    <div id="hud"></div>
+    <button id="calibrate">Hold to calibrate (face the screen while holding)</button>
+  </div>
+  <script>
+    const status = document.getElementById('status'), hud = document.getElementById('hud'), btn = document.getElementById('calibrate');
+    let ws;
+    const send = (type) => ws?.readyState === 1 && ws.send(JSON.stringify({ type }));
+    btn.onpointerdown = (e) => { btn.setPointerCapture(e.pointerId); btn.classList.add('active'); send('calibrate:start'); };
+    const release = () => { if (!btn.classList.contains('active')) return; btn.classList.remove('active'); send('calibrate:end'); };
+    btn.onpointerup = release; btn.onpointercancel = release; window.onblur = release;
+    function connect() {
+      ws = new WebSocket('ws://localhost:8787');
+      ws.onmessage = (e) => {
+        const h = JSON.parse(e.data);
+        if (h.type === 'validation') { document.getElementById('hint').textContent = h.hint; return; }
+        if (h.type === 'away') { document.getElementById('awaySeconds').textContent = h.seconds; return; }
+        if (h.type === 'vitals') {
+          // Greyed out until the SDK marks the reading stable (±3 bpm).
+          const el = document.getElementById('pulse');
+          el.textContent = h.pulse ? Math.round(h.pulse.value) : '–';
+          el.classList.toggle('unstable', !h.pulse?.stable);
+          return;
+        }
+        if (h.type !== 'head') return;
+        if (!h.faceDetected) { document.body.className = ''; status.textContent = 'No face'; hud.textContent = h.validation ?? ''; return; }
+        document.body.className = h.calibrated ? (h.facingScreen ? 'facing' : 'away') : '';
+        status.textContent = !h.calibrated ? 'Not calibrated' : h.facingScreen ? 'Facing screen' : 'Turned away';
+        hud.textContent = `yaw: ${h.yaw.toFixed(1)}°   pitch: ${h.pitch.toFixed(1)}°${h.calibrating ? '   calibrating…' : ''}`;
+      };
+      ws.onclose = () => { document.body.className = ''; status.textContent = 'disconnected — retrying…'; setTimeout(connect, 1000); };
+    }
+    connect();
+  </script>
+</body>
+</html>
